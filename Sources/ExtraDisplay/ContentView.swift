@@ -23,7 +23,7 @@ struct ContentView: View {
         VStack(alignment: .center, spacing: 14) {
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Stream an extended display to a web browser over Wi-Fi.")
+                Text("Stream extended display to web browser over Wi-Fi.")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -107,12 +107,7 @@ struct ContentView: View {
                 Text("Visit this address in the web browser from another computer:")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
 
-                Text(controller.browserURLString)
-                    .font(.system(size: 22, weight: .bold, design: .monospaced))
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
+                AddressBarView(address: controller.browserURLString)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -169,4 +164,64 @@ struct ContentView: View {
         controller.lastError == nil ? .primary : Color(red: 0.55, green: 0.08, blue: 0.08)
     }
 
+}
+
+private struct AddressBarView: View {
+    let address: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            SelectAllTextField(text: address)
+                .frame(height: 34)
+
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(address, forType: .string)
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color(red: 0.03, green: 0.42, blue: 0.92))
+            .background(Color.black.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            .help("Copy address")
+            .accessibilityLabel("Copy address")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct SelectAllTextField: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> SelectAllNSTextField {
+        let textField = SelectAllNSTextField()
+        textField.isEditable = false
+        textField.isSelectable = true
+        textField.isBordered = false
+        textField.drawsBackground = false
+        textField.focusRingType = .none
+        textField.lineBreakMode = .byTruncatingTail
+        textField.cell?.usesSingleLineMode = true
+        textField.font = NSFont.monospacedSystemFont(ofSize: 22, weight: .bold)
+        textField.textColor = NSColor.labelColor
+        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return textField
+    }
+
+    func updateNSView(_ nsView: SelectAllNSTextField, context: Context) {
+        nsView.stringValue = text
+    }
+}
+
+private final class SelectAllNSTextField: NSTextField {
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        currentEditor()?.selectAll(nil)
+    }
 }
