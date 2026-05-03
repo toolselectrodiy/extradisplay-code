@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$ROOT_DIR/.build/release"
 APP_DIR="$ROOT_DIR/dist/ExtraDisplay.app"
+INSTALL_APP_DIR="/Applications/ExtraDisplay.app"
 MACOS_DIR="$APP_DIR/Contents/MacOS"
 FRAMEWORKS_DIR="$APP_DIR/Contents/Frameworks"
 
@@ -75,4 +76,13 @@ clear_signing_xattrs "$FRAMEWORKS_DIR/LiveKitWebRTC.framework"
 xattr -d com.apple.FinderInfo "$APP_DIR" 2>/dev/null || true
 xattr -d com.apple.FinderInfo "$FRAMEWORKS_DIR/LiveKitWebRTC.framework" 2>/dev/null || true
 
+rm -rf "$INSTALL_APP_DIR"
+ditto --noextattr --noqtn "$APP_DIR" "$INSTALL_APP_DIR"
+clear_signing_xattrs "$INSTALL_APP_DIR"
+clear_signing_xattrs "$INSTALL_APP_DIR/Contents/Frameworks/LiveKitWebRTC.framework"
+rm -rf "$INSTALL_APP_DIR/Contents/_CodeSignature"
+codesign --force --deep --sign - "$INSTALL_APP_DIR" >/dev/null
+codesign --verify --deep --strict --verbose=2 "$INSTALL_APP_DIR"
+
 echo "Built app bundle at $APP_DIR"
+echo "Installed clean app bundle at $INSTALL_APP_DIR"
