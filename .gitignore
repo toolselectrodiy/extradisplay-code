@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+*.icloud
+
+# Swift Package Manager
+.build/
+Packages/
+Package.pins
+
+# Swift/Xcode build and indexing output
+DerivedData/
+index-build/
+*.xcresult
+*.xcuserdata/
+xcuserdata/
+
+# Generated app bundles and archives
+*.app
+*.dSYM/
+
+# Local editor state
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Temporary files
+*.tmp
+*.log
