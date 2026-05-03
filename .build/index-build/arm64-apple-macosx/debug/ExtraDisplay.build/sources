@@ -1,0 +1,13 @@
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/ContentView.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/DisplayDescriptor.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/ExtraDisplayApp.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/ExtraDisplayController.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/InputEventInjector.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/NativeWebRTCStreamer.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/NetworkAddressResolver.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/ScreenCaptureKitDisplayCapturer.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/SessionStateStore.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/StreamingConfiguration.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/StreamingServer.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/TeslaPage.swift
+/Users/kylehu/Documents/GitHub/extradisplay-code/Sources/ExtraDisplay/VirtualDisplayManager.swift

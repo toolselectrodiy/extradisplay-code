@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:extradisplay-code}",
+            "name": "Debug ExtraDisplay",
+            "target": "ExtraDisplay",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug ExtraDisplay"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:extradisplay-code}",
+            "name": "Release ExtraDisplay",
+            "target": "ExtraDisplay",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release ExtraDisplay"
+        }
+    ]
+}
