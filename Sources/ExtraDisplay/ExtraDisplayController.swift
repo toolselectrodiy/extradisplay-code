@@ -32,7 +32,7 @@ final class ExtraDisplayController: ObservableObject {
     private var server: StreamingServer?
     private var sessionToken: String
     private var hasPromptedForAccessibilityThisLaunch = false
-    private var latestViewerSize = CGSize(width: 1920, height: 1200)
+    private var latestViewerSize = CGSize(width: 3840, height: 2160)
     private var acceptingStreamerStatus = false
 
     init() {
@@ -292,8 +292,8 @@ final class ExtraDisplayController: ObservableObject {
     }
 
     private func normalizedVirtualDisplaySize(for metrics: ViewerMetrics) -> CGSize {
-        let minimumWidth = 1920.0
-        let minimumHeight = 1200.0
+        let minimumWidth = 3840.0
+        let minimumHeight = 2160.0
         let maximumWidth = 3840.0
         let maximumHeight = 2160.0
 

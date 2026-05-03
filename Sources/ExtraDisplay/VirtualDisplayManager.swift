@@ -112,7 +112,7 @@ final class VirtualDisplayManager {
     }
 
     func createDefaultDisplay() throws -> CGDirectDisplayID {
-        try createOrResizeDisplay(width: 1920, height: 1200, refreshRate: 60.0)
+        try createOrResizeDisplay(width: 3840, height: 2160, refreshRate: 60.0)
     }
 
     func destroyDisplay() {

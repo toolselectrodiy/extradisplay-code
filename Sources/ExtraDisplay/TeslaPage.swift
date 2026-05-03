@@ -369,8 +369,8 @@ enum TeslaPage {
             viewport.clientHeight || 0,
             visualHeight
           );
-          const width = Math.max(1920, Math.round(cssWidth * scale));
-          const height = Math.max(1200, Math.round(cssHeight * scale));
+          const width = Math.max(3840, Math.round(cssWidth * scale));
+          const height = Math.max(2160, Math.round(cssHeight * scale));
           return { width, height, scale, cssWidth, cssHeight };
         }
 

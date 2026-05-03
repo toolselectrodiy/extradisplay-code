@@ -1,3 +1,4 @@
+import ApplicationServices
 import Foundation
 @preconcurrency import LiveKitWebRTC
 
@@ -53,8 +54,9 @@ final class NativeWebRTCStreamer: NSObject, @unchecked Sendable {
         videoSource.adaptOutputFormat(toWidth: 3840, height: 2160, fps: Int32(configuration.frameRate))
         self.videoSource = videoSource
 
-        let captureWidth = max(640, Int(CGDisplayPixelsWide(configuration.displayID)))
-        let captureHeight = max(480, Int(CGDisplayPixelsHigh(configuration.displayID)))
+        let captureSize = displayCaptureSize(for: configuration.displayID)
+        let captureWidth = captureSize.width
+        let captureHeight = captureSize.height
         videoSource.adaptOutputFormat(toWidth: Int32(captureWidth), height: Int32(captureHeight), fps: Int32(configuration.frameRate))
 
         let screenCaptureKitCapturer = ScreenCaptureKitDisplayCapturer()
@@ -69,6 +71,18 @@ final class NativeWebRTCStreamer: NSObject, @unchecked Sendable {
         )
         statusHandler("Preparing the extended display stream.")
         startPolling()
+    }
+
+    private func displayCaptureSize(for displayID: CGDirectDisplayID) -> (width: Int, height: Int) {
+        var width = max(640, Int(CGDisplayPixelsWide(displayID)))
+        var height = max(480, Int(CGDisplayPixelsHigh(displayID)))
+
+        if let mode = CGDisplayCopyDisplayMode(displayID) {
+            width = max(width, mode.pixelWidth)
+            height = max(height, mode.pixelHeight)
+        }
+
+        return (width, height)
     }
 
     func stop() {
