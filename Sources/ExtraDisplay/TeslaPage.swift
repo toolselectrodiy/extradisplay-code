@@ -30,15 +30,20 @@ enum TeslaPage {
           height: 100%;
           overflow: hidden;
           background: var(--bg);
+          overscroll-behavior: none;
         }
         body {
           margin: 0;
           width: 100vw;
           height: 100vh;
           overflow: hidden;
+          overscroll-behavior: none;
           background: var(--bg);
           color: var(--text);
           font-family: ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif;
+          user-select: none;
+          -webkit-user-select: none;
+          -webkit-touch-callout: none;
         }
         .shell {
           width: 100vw;
@@ -54,7 +59,11 @@ enum TeslaPage {
           height: 100vh;
           overflow: hidden;
           background: transparent;
-          touch-action: manipulation;
+          touch-action: none;
+          overscroll-behavior: none;
+          user-select: none;
+          -webkit-user-select: none;
+          -webkit-touch-callout: none;
         }
         video {
           position: fixed;
@@ -66,7 +75,9 @@ enum TeslaPage {
           object-fit: contain;
           display: none;
           user-select: none;
+          -webkit-user-select: none;
           -webkit-user-drag: none;
+          touch-action: none;
           background: #000;
         }
         .connect {
@@ -337,20 +348,385 @@ enum TeslaPage {
           throw lastError;
         }
 
-        async function sendClick(event) {
-          if (!inputForwardingEnabled || event.target === connectButton) return;
-          if (!video.srcObject || video.style.display === 'none') return;
-          const rect = renderedVideoRect();
-          const x = (event.clientX - rect.left) / rect.width;
-          const y = (event.clientY - rect.top) / rect.height;
-          if (x < 0 || x > 1 || y < 0 || y > 1) return;
+        let activePointerId = null;
+        let activeTouchId = null;
+        let lastPoint = null;
+        let lastMoveAt = 0;
+        let multiTouchIds = [];
+        let multiTouchStartCenter = null;
+        let lastMultiTouchCenter = null;
+        let multiTouchStartDistance = 0;
+        let lastMultiTouchDistance = 0;
+        let multiTouchMode = '';
+        let multiTouchStartAt = 0;
+        let multiTouchDidAct = false;
+        let lastScrollAt = 0;
+        let inputQueue = Promise.resolve();
 
-          try {
-            const response = await postJSON('/input/click', { x, y });
-            setStatus(response.ok ? 'Tap sent to Mac' : 'Input unavailable');
-          } catch {
-            setStatus('Touch forwarding unavailable');
+        function isConnectControl(target) {
+          return target === connectButton || connectButton.contains(target);
+        }
+
+        function streamIsInteractive() {
+          return inputForwardingEnabled && video.srcObject && video.style.display !== 'none';
+        }
+
+        function shouldForwardInput(event) {
+          return streamIsInteractive() && !isConnectControl(event.target);
+        }
+
+        function pointFromClient(clientX, clientY) {
+          const rect = renderedVideoRect();
+          if (!rect.width || !rect.height) return null;
+          const x = (clientX - rect.left) / rect.width;
+          const y = (clientY - rect.top) / rect.height;
+          if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+          if (x < 0 || x > 1 || y < 0 || y > 1) return;
+          return { x, y };
+        }
+
+        function sendPointer(phase, point) {
+          inputQueue = inputQueue
+            .catch(() => {})
+            .then(async () => {
+              try {
+                const response = await postJSON('/input/pointer', { phase, x: point.x, y: point.y });
+                if (!response.ok) setStatus('Input unavailable');
+              } catch {
+                setStatus('Touch forwarding unavailable');
+              }
+            });
+          return inputQueue;
+        }
+
+        function sendScroll(deltaX, deltaY, point) {
+          inputQueue = inputQueue
+            .catch(() => {})
+            .then(async () => {
+              try {
+                const response = await postJSON('/input/scroll', {
+                  deltaX,
+                  deltaY,
+                  x: point.x,
+                  y: point.y
+                });
+                if (!response.ok) setStatus('Input unavailable');
+              } catch {
+                setStatus('Touch scrolling unavailable');
+              }
+            });
+          return inputQueue;
+        }
+
+        function sendGesture(action, point) {
+          inputQueue = inputQueue
+            .catch(() => {})
+            .then(async () => {
+              try {
+                const response = await postJSON('/input/gesture', {
+                  action,
+                  x: point.x,
+                  y: point.y
+                });
+                if (!response.ok) setStatus('Input unavailable');
+              } catch {
+                setStatus('Touch gesture unavailable');
+              }
+            });
+          return inputQueue;
+        }
+
+        function sendMove(point) {
+          const now = performance.now();
+          if (now - lastMoveAt < 16) return;
+          lastMoveAt = now;
+          sendPointer('move', point);
+        }
+
+        function consumeEvent(event) {
+          if (!inputForwardingEnabled || isConnectControl(event.target)) return;
+          event.preventDefault();
+        }
+
+        function blockSyntheticClick(event) {
+          if (!inputForwardingEnabled || isConnectControl(event.target)) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }
+
+        function beginPointer(event, point, id) {
+          lastPoint = point;
+          activePointerId = id;
+          sendPointer('down', point);
+        }
+
+        function endPointer(point) {
+          sendPointer('up', point || lastPoint || { x: 0.5, y: 0.5 });
+          activePointerId = null;
+          activeTouchId = null;
+          lastPoint = null;
+        }
+
+        function cancelPointer(point) {
+          sendPointer('cancel', point || lastPoint || { x: 0.5, y: 0.5 });
+          activePointerId = null;
+          activeTouchId = null;
+          lastPoint = null;
+        }
+
+        function clearMultiTouchGesture() {
+          multiTouchIds.length = 0;
+          multiTouchStartCenter = null;
+          lastMultiTouchCenter = null;
+          multiTouchStartDistance = 0;
+          lastMultiTouchDistance = 0;
+          multiTouchMode = '';
+          multiTouchStartAt = 0;
+          multiTouchDidAct = false;
+        }
+
+        function handlePointerDown(event) {
+          if (!shouldForwardInput(event)) return;
+          consumeEvent(event);
+          if (activePointerId !== null || activeTouchId !== null) return;
+          const point = pointFromClient(event.clientX, event.clientY);
+          if (!point) return;
+          try { viewport.setPointerCapture(event.pointerId); } catch {}
+          beginPointer(event, point, event.pointerId);
+        }
+
+        function handlePointerMove(event) {
+          if (event.pointerId !== activePointerId) {
+            if (streamIsInteractive()) consumeEvent(event);
+            return;
           }
+          consumeEvent(event);
+          const point = pointFromClient(event.clientX, event.clientY);
+          if (!point) return;
+          lastPoint = point;
+          sendMove(point);
+        }
+
+        function handlePointerUp(event) {
+          if (event.pointerId !== activePointerId) {
+            if (streamIsInteractive()) consumeEvent(event);
+            return;
+          }
+          consumeEvent(event);
+          try { viewport.releasePointerCapture(event.pointerId); } catch {}
+          endPointer(pointFromClient(event.clientX, event.clientY));
+        }
+
+        function handlePointerCancel(event) {
+          if (event.pointerId !== activePointerId) return;
+          consumeEvent(event);
+          cancelPointer(pointFromClient(event.clientX, event.clientY));
+        }
+
+        function touchById(touches, id) {
+          for (const touch of touches) {
+            if (touch.identifier === id) return touch;
+          }
+          return null;
+        }
+
+        function activeTouchPoints(event) {
+          return Array.from(event.touches).map(touch => ({
+            identifier: touch.identifier,
+            clientX: touch.clientX,
+            clientY: touch.clientY,
+            point: pointFromClient(touch.clientX, touch.clientY)
+          })).filter(item => item.point);
+        }
+
+        function gestureCenterFromTouches(touches) {
+          if (touches.length < 2) return null;
+          const first = touches[0];
+          const second = touches[1];
+          const dx = second.clientX - first.clientX;
+          const dy = second.clientY - first.clientY;
+          return {
+            clientX: (first.clientX + second.clientX) / 2,
+            clientY: (first.clientY + second.clientY) / 2,
+            distance: Math.hypot(dx, dy),
+            point: {
+              x: (first.point.x + second.point.x) / 2,
+              y: (first.point.y + second.point.y) / 2
+            }
+          };
+        }
+
+        function beginMultiTouchGesture(event) {
+          const fingerCount = event.touches.length;
+          if (fingerCount !== 2) return false;
+          const touches = activeTouchPoints(event);
+          const center = gestureCenterFromTouches(touches);
+          if (!center) return false;
+
+          if (activePointerId !== null || activeTouchId !== null) {
+            cancelPointer(lastPoint || center.point);
+          }
+
+          multiTouchIds.length = 0;
+          multiTouchIds.push(...touches.slice(0, Math.min(3, touches.length)).map(touch => touch.identifier));
+          multiTouchStartCenter = center;
+          lastMultiTouchCenter = center;
+          multiTouchStartDistance = center.distance;
+          lastMultiTouchDistance = center.distance;
+          multiTouchMode = '';
+          multiTouchStartAt = performance.now();
+          multiTouchDidAct = false;
+          return true;
+        }
+
+        function trackedMultiTouches(event) {
+          return multiTouchIds
+            .map(id => touchById(event.touches, id))
+            .filter(Boolean)
+            .map(touch => ({
+              identifier: touch.identifier,
+              clientX: touch.clientX,
+              clientY: touch.clientY,
+              point: pointFromClient(touch.clientX, touch.clientY)
+            }))
+            .filter(item => item.point);
+        }
+
+        function updateTwoFingerGesture(event) {
+          if (event.touches.length !== 2 || multiTouchIds.length !== 2) return false;
+          const tracked = trackedMultiTouches(event);
+          const center = gestureCenterFromTouches(tracked);
+          if (!center || !lastMultiTouchCenter || !multiTouchStartCenter) {
+            clearMultiTouchGesture();
+            return false;
+          }
+
+          const now = performance.now();
+          const totalX = center.clientX - multiTouchStartCenter.clientX;
+          const totalY = center.clientY - multiTouchStartCenter.clientY;
+          const totalDistance = center.distance - multiTouchStartDistance;
+          const deltaX = center.clientX - lastMultiTouchCenter.clientX;
+          const deltaY = center.clientY - lastMultiTouchCenter.clientY;
+          const distanceDelta = center.distance - lastMultiTouchDistance;
+          lastMultiTouchCenter = center;
+          lastMultiTouchDistance = center.distance;
+
+          if (!multiTouchMode) {
+            if (Math.abs(totalDistance) > 18 && Math.abs(totalDistance) > Math.hypot(totalX, totalY) * 0.7) {
+              multiTouchMode = 'pinch';
+            } else if (Math.abs(totalX) > 70 && Math.abs(totalX) > Math.abs(totalY) * 1.4) {
+              sendGesture(totalX > 0 ? 'browserBack' : 'browserForward', center.point);
+              multiTouchMode = 'history';
+              multiTouchDidAct = true;
+              return true;
+            } else if (Math.abs(totalY) > 8 || Math.abs(deltaY) > Math.abs(deltaX)) {
+              multiTouchMode = 'scroll';
+            }
+          }
+
+          if (multiTouchMode === 'pinch') {
+            if (Math.abs(distanceDelta) > 10) {
+              sendGesture(distanceDelta > 0 ? 'zoomIn' : 'zoomOut', center.point);
+            }
+            return true;
+          }
+
+          if (multiTouchMode === 'scroll') {
+            if (now - lastScrollAt < 16) return true;
+            lastScrollAt = now;
+            sendScroll(deltaX * 2.5, deltaY * 2.5, center.point);
+          }
+          return true;
+        }
+
+        function maybeSecondaryClick(event) {
+          if (multiTouchIds.length !== 2 || multiTouchMode || multiTouchDidAct) return false;
+          const elapsed = performance.now() - multiTouchStartAt;
+          if (elapsed > 450 || !multiTouchStartCenter || !lastMultiTouchCenter) return false;
+          const move = Math.hypot(
+            lastMultiTouchCenter.clientX - multiTouchStartCenter.clientX,
+            lastMultiTouchCenter.clientY - multiTouchStartCenter.clientY
+          );
+          const distanceChange = Math.abs(lastMultiTouchDistance - multiTouchStartDistance);
+          if (move > 14 || distanceChange > 14) return false;
+          sendGesture('secondaryClick', lastMultiTouchCenter.point);
+          return true;
+        }
+
+        function handleTouchStart(event) {
+          if (!shouldForwardInput(event)) return;
+          consumeEvent(event);
+          if (event.touches.length > 2) {
+            if (activePointerId !== null || activeTouchId !== null) cancelPointer(lastPoint);
+            clearMultiTouchGesture();
+            return;
+          }
+          if (event.touches.length >= 2) {
+            beginMultiTouchGesture(event);
+            return;
+          }
+          if (activePointerId !== null || activeTouchId !== null || !event.changedTouches.length) return;
+          const touch = event.changedTouches[0];
+          const point = pointFromClient(touch.clientX, touch.clientY);
+          if (!point) return;
+          activeTouchId = touch.identifier;
+          lastPoint = point;
+          sendPointer('down', point);
+        }
+
+        function handleTouchMove(event) {
+          if (event.touches.length > 2) {
+            consumeEvent(event);
+            clearMultiTouchGesture();
+            return;
+          }
+          if (multiTouchIds.length >= 2 || event.touches.length >= 2) {
+            consumeEvent(event);
+            if (multiTouchIds.length < 2) beginMultiTouchGesture(event);
+            updateTwoFingerGesture(event);
+            return;
+          }
+          if (activeTouchId === null) {
+            if (streamIsInteractive()) consumeEvent(event);
+            return;
+          }
+          consumeEvent(event);
+          const touch = touchById(event.changedTouches, activeTouchId);
+          if (!touch) return;
+          const point = pointFromClient(touch.clientX, touch.clientY);
+          if (!point) return;
+          lastPoint = point;
+          sendMove(point);
+        }
+
+        function handleTouchEnd(event) {
+          if (multiTouchIds.length >= 2) {
+            consumeEvent(event);
+            maybeSecondaryClick(event);
+            if (event.touches.length < 2) clearMultiTouchGesture();
+            return;
+          }
+          if (activeTouchId === null) {
+            if (streamIsInteractive()) consumeEvent(event);
+            return;
+          }
+          consumeEvent(event);
+          const touch = touchById(event.changedTouches, activeTouchId);
+          const point = touch ? pointFromClient(touch.clientX, touch.clientY) : lastPoint;
+          endPointer(point);
+        }
+
+        function handleTouchCancel(event) {
+          if (multiTouchIds.length >= 2) {
+            consumeEvent(event);
+            clearMultiTouchGesture();
+            return;
+          }
+          if (activeTouchId === null) return;
+          consumeEvent(event);
+          const touch = touchById(event.changedTouches, activeTouchId);
+          const point = touch ? pointFromClient(touch.clientX, touch.clientY) : lastPoint;
+          cancelPointer(point);
         }
 
         function currentViewportMetrics() {
@@ -563,7 +939,24 @@ enum TeslaPage {
           }
         }
 
-        viewport.addEventListener('click', sendClick);
+        viewport.addEventListener('pointerdown', handlePointerDown, { passive: false });
+        viewport.addEventListener('pointermove', handlePointerMove, { passive: false });
+        viewport.addEventListener('pointerup', handlePointerUp, { passive: false });
+        viewport.addEventListener('pointercancel', handlePointerCancel, { passive: false });
+        viewport.addEventListener('lostpointercapture', handlePointerCancel, { passive: false });
+        viewport.addEventListener('touchstart', handleTouchStart, { passive: false });
+        viewport.addEventListener('touchmove', handleTouchMove, { passive: false });
+        viewport.addEventListener('touchend', handleTouchEnd, { passive: false });
+        viewport.addEventListener('touchcancel', handleTouchCancel, { passive: false });
+        document.addEventListener('touchstart', consumeEvent, { passive: false, capture: true });
+        document.addEventListener('touchmove', consumeEvent, { passive: false, capture: true });
+        document.addEventListener('touchend', consumeEvent, { passive: false, capture: true });
+        document.addEventListener('touchcancel', consumeEvent, { passive: false, capture: true });
+        document.addEventListener('gesturestart', consumeEvent, { passive: false, capture: true });
+        document.addEventListener('gesturechange', consumeEvent, { passive: false, capture: true });
+        document.addEventListener('gestureend', consumeEvent, { passive: false, capture: true });
+        viewport.addEventListener('click', blockSyntheticClick, { passive: false, capture: true });
+        window.addEventListener('contextmenu', blockSyntheticClick, { passive: false, capture: true });
         connectButton.addEventListener('click', event => {
           event.stopPropagation();
           connect();

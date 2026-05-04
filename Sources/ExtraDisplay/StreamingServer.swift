@@ -207,6 +207,12 @@ final class StreamingServer: @unchecked Sendable {
             sendHTML(TeslaPage.viewerHTML(configuration: streamingConfigurationProvider()), to: client)
         case ("POST", "/input/click"):
             handleInput(request: request, to: client)
+        case ("POST", "/input/pointer"):
+            handlePointerInput(request: request, to: client)
+        case ("POST", "/input/scroll"):
+            handleScrollInput(request: request, to: client)
+        case ("POST", "/input/gesture"):
+            handleGestureInput(request: request, to: client)
         case ("POST", "/api/viewer/metrics"):
             handleViewerMetrics(request: request, to: client)
         case ("POST", "/api/connect"):
@@ -264,6 +270,62 @@ final class StreamingServer: @unchecked Sendable {
         do {
             let payload = try decoder.decode(InputPayload.self, from: request.body)
             inputInjector.injectClick(normalizedX: payload.x, normalizedY: payload.y, metadata: metadata)
+            send(status: "204 No Content", headers: [:], body: Data(), to: client)
+        } catch {
+            send(status: "400 Bad Request", headers: ["Content-Type": "text/plain"], body: Data("Bad input".utf8), to: client)
+        }
+    }
+
+    private func handlePointerInput(request: HTTPRequest, to client: Int32) {
+        guard inputEnabledProvider(), let metadata = metadataProvider() else {
+            send(status: "403 Forbidden", headers: ["Content-Type": "text/plain"], body: Data("Input disabled".utf8), to: client)
+            return
+        }
+
+        do {
+            let payload = try decoder.decode(PointerInputPayload.self, from: request.body)
+            inputInjector.injectPointer(phase: payload.phase, normalizedX: payload.x, normalizedY: payload.y, metadata: metadata)
+            send(status: "204 No Content", headers: [:], body: Data(), to: client)
+        } catch {
+            send(status: "400 Bad Request", headers: ["Content-Type": "text/plain"], body: Data("Bad input".utf8), to: client)
+        }
+    }
+
+    private func handleScrollInput(request: HTTPRequest, to client: Int32) {
+        guard inputEnabledProvider(), let metadata = metadataProvider() else {
+            send(status: "403 Forbidden", headers: ["Content-Type": "text/plain"], body: Data("Input disabled".utf8), to: client)
+            return
+        }
+
+        do {
+            let payload = try decoder.decode(ScrollInputPayload.self, from: request.body)
+            inputInjector.injectScroll(
+                deltaX: payload.deltaX,
+                deltaY: payload.deltaY,
+                normalizedX: payload.x,
+                normalizedY: payload.y,
+                metadata: metadata
+            )
+            send(status: "204 No Content", headers: [:], body: Data(), to: client)
+        } catch {
+            send(status: "400 Bad Request", headers: ["Content-Type": "text/plain"], body: Data("Bad input".utf8), to: client)
+        }
+    }
+
+    private func handleGestureInput(request: HTTPRequest, to client: Int32) {
+        guard inputEnabledProvider(), let metadata = metadataProvider() else {
+            send(status: "403 Forbidden", headers: ["Content-Type": "text/plain"], body: Data("Input disabled".utf8), to: client)
+            return
+        }
+
+        do {
+            let payload = try decoder.decode(GestureInputPayload.self, from: request.body)
+            inputInjector.injectGesture(
+                action: payload.action,
+                normalizedX: payload.x,
+                normalizedY: payload.y,
+                metadata: metadata
+            )
             send(status: "204 No Content", headers: [:], body: Data(), to: client)
         } catch {
             send(status: "400 Bad Request", headers: ["Content-Type": "text/plain"], body: Data("Bad input".utf8), to: client)
@@ -497,6 +559,25 @@ private extension Data {
 }
 
 private struct InputPayload: Decodable {
+    let x: Double
+    let y: Double
+}
+
+private struct PointerInputPayload: Decodable {
+    let phase: InputEventInjector.PointerPhase
+    let x: Double
+    let y: Double
+}
+
+private struct ScrollInputPayload: Decodable {
+    let deltaX: Double
+    let deltaY: Double
+    let x: Double
+    let y: Double
+}
+
+private struct GestureInputPayload: Decodable {
+    let action: InputEventInjector.GestureAction
     let x: Double
     let y: Double
 }
