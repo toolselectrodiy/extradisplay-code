@@ -104,7 +104,7 @@ struct ContentView: View {
     private var addressPanel: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Visit this address in the web browser from another computer:")
+                Text("Visit this address from another computer:")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
 
                 AddressBarView(address: controller.browserURLString)
