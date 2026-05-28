@@ -7,11 +7,10 @@ import SwiftUI
 final class ExtraDisplayController: ObservableObject {
     private static let axPromptKey = "AXTrustedCheckOptionPrompt"
     private static let screenRecordingPermissionMessage = "Please grant Screen Recording permission."
-
     @Published var availableDisplays: [DisplayDescriptor] = []
     @Published var selectedDisplayID: CGDirectDisplayID = 0
-    @Published var frameRate: Int = 60
-    @Published var maxBitrateKbps: Int = 50_000
+    @Published var frameRate: Int = 30
+    @Published var maxBitrateKbps: Int = 20_000
     @Published var enableTouchInput = false
     @Published var virtualDisplayAvailable = NSClassFromString("CGVirtualDisplay") != nil
     @Published var virtualDisplayActive = false
@@ -151,7 +150,7 @@ final class ExtraDisplayController: ObservableObject {
         }
 
         do {
-            let createdID = try virtualDisplayManager.createDefaultDisplay()
+            let createdID = try virtualDisplayManager.createDefaultDisplay(refreshRate: Double(frameRate))
             virtualDisplayActive = true
             refreshDisplays()
             if availableDisplays.contains(where: { $0.id == createdID }) {
@@ -214,11 +213,14 @@ final class ExtraDisplayController: ObservableObject {
         receiverStatus = "Preparing Display 2"
         lastError = nil
 
-        Task { @MainActor in
-            if let metrics {
-                self.updateViewerMetrics(metrics)
-            }
-            self.prepareReceiverStream(using: server)
+        if let metrics {
+            updateViewerMetrics(metrics)
+        }
+
+        prepareReceiverStream(using: server)
+
+        if let lastError {
+            return ReceiverConnectResponse(status: "error", message: lastError)
         }
 
         return ReceiverConnectResponse(
@@ -279,7 +281,7 @@ final class ExtraDisplayController: ObservableObject {
 
         guard virtualDisplayAvailable else { return }
         do {
-            let createdID = try virtualDisplayManager.createOrResizeDisplay(width: width, height: height, refreshRate: 60.0)
+            let createdID = try virtualDisplayManager.createOrResizeDisplay(width: width, height: height, refreshRate: Double(frameRate))
             refreshDisplays()
             if availableDisplays.contains(where: { $0.id == createdID }) {
                 selectedDisplayID = createdID
@@ -341,8 +343,8 @@ final class ExtraDisplayController: ObservableObject {
     private func currentStreamingConfiguration() -> StreamingConfiguration {
         StreamingConfiguration(
             displayID: selectedDisplayID,
-            frameRate: 60,
-            maxBitrateKbps: 50_000,
+            frameRate: frameRate,
+            maxBitrateKbps: maxBitrateKbps,
             enableInputForwarding: enableTouchInput,
             sessionToken: sessionToken
         )
@@ -352,7 +354,7 @@ final class ExtraDisplayController: ObservableObject {
         guard virtualDisplayAvailable, !virtualDisplayActive else { return }
 
         do {
-            let createdID = try virtualDisplayManager.createDefaultDisplay()
+            let createdID = try virtualDisplayManager.createDefaultDisplay(refreshRate: Double(frameRate))
             refreshDisplays()
             if availableDisplays.contains(where: { $0.id == createdID }) {
                 selectedDisplayID = createdID

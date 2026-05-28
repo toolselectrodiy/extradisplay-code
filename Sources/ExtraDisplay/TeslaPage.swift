@@ -54,7 +54,8 @@ enum TeslaPage {
             var(--bg);
         }
         .viewport {
-          position: relative;
+          position: fixed;
+          inset: 0;
           width: 100vw;
           height: 100vh;
           overflow: hidden;
@@ -66,12 +67,13 @@ enum TeslaPage {
           -webkit-touch-callout: none;
         }
         video {
-          position: fixed;
-          inset: 0;
-          width: 100vw;
-          height: 100vh;
-          max-width: 100vw;
-          max-height: 100vh;
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 100%;
+          height: 100%;
+          min-width: 100%;
+          min-height: 100%;
           object-fit: contain;
           display: none;
           user-select: none;
@@ -79,6 +81,7 @@ enum TeslaPage {
           -webkit-user-drag: none;
           touch-action: none;
           background: #000;
+          transform: translateZ(0);
         }
         .connect {
           position: fixed;
@@ -159,7 +162,7 @@ enum TeslaPage {
         const targetBitrate = \(maxBitrate);
         const inputForwardingEnabled = \(inputForwarding);
         const viewport = document.getElementById('viewport');
-        const video = document.getElementById('stream');
+        let video = document.getElementById('stream');
         const connectPanel = document.getElementById('connectPanel');
         const connectButton = document.getElementById('connectButton');
         let peer = makePeerConnection();
@@ -192,8 +195,37 @@ enum TeslaPage {
         }
 
         function fitVideoToViewport() {
-          video.style.width = '100vw';
-          video.style.height = '100vh';
+          const viewportWidth = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, viewport.clientWidth || 0);
+          const viewportHeight = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, viewport.clientHeight || 0);
+          let width = viewportWidth;
+          let height = viewportHeight;
+          let left = 0;
+          let top = 0;
+
+          if (video.videoWidth && video.videoHeight && viewportWidth && viewportHeight) {
+            const videoRatio = video.videoWidth / video.videoHeight;
+            const viewportRatio = viewportWidth / viewportHeight;
+            if (viewportRatio > videoRatio) {
+              height = viewportHeight;
+              width = Math.round(height * videoRatio);
+              left = Math.round((viewportWidth - width) / 2);
+            } else {
+              width = viewportWidth;
+              height = Math.round(width / videoRatio);
+              top = Math.round((viewportHeight - height) / 2);
+            }
+          }
+
+          video.style.setProperty('position', 'absolute', 'important');
+          video.style.left = '0';
+          video.style.top = '0';
+          video.style.setProperty('left', `${left}px`, 'important');
+          video.style.setProperty('top', `${top}px`, 'important');
+          video.style.setProperty('width', `${width}px`, 'important');
+          video.style.setProperty('height', `${height}px`, 'important');
+          video.style.setProperty('min-width', '0', 'important');
+          video.style.setProperty('min-height', '0', 'important');
+          video.style.setProperty('object-fit', 'contain', 'important');
         }
 
         function renderedVideoRect() {
@@ -274,8 +306,7 @@ enum TeslaPage {
           peer = makePeerConnection();
           addedCandidates = new Set();
           started = false;
-          video.srcObject = null;
-          video.style.display = 'none';
+          replaceVideoElement();
           fitVideoToViewport();
           connectionRun += 1;
         }
@@ -289,19 +320,36 @@ enum TeslaPage {
           }
         }
 
-        video.addEventListener('loadedmetadata', () => {
-          fitVideoToViewport();
-          playVideo();
-        });
-        video.addEventListener('playing', () => {
-          fitVideoToViewport();
-          setConnectButton('Connected', true);
-          connectPanel.style.display = 'none';
-          setStatus(`Live WebRTC stream ${video.videoWidth}x${video.videoHeight}`);
-        });
-        video.addEventListener('error', () => {
-          setStatus(video.error ? `Video error ${video.error.code}` : 'Video playback error');
-        });
+        function attachVideoHandlers(element) {
+          element.addEventListener('loadedmetadata', () => {
+            fitVideoToViewport();
+            playVideo();
+          });
+          element.addEventListener('resize', () => {
+            fitVideoToViewport();
+          });
+          element.addEventListener('playing', () => {
+            fitVideoToViewport();
+            setConnectButton('Connected', true);
+            connectPanel.style.display = 'none';
+            setStatus(`Live WebRTC stream ${video.videoWidth}x${video.videoHeight}`);
+          });
+          element.addEventListener('error', () => {
+            setStatus(video.error ? `Video error ${video.error.code}` : 'Video playback error');
+          });
+        }
+
+        function replaceVideoElement() {
+          const nextVideo = video.cloneNode(false);
+          nextVideo.removeAttribute('src');
+          nextVideo.srcObject = null;
+          nextVideo.style.display = 'none';
+          video.replaceWith(nextVideo);
+          video = nextVideo;
+          attachVideoHandlers(video);
+        }
+
+        attachVideoHandlers(video);
 
         async function pollMediaStats() {
           const run = connectionRun;

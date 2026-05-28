@@ -5,8 +5,8 @@ struct TeslaPagePreview {
     static func main() throws {
         let configuration = StreamingConfiguration(
             displayID: 1,
-            frameRate: 60,
-            maxBitrateKbps: 50_000,
+            frameRate: 30,
+            maxBitrateKbps: 20_000,
             enableInputForwarding: true,
             sessionToken: "preview"
         )
