@@ -2,6 +2,8 @@
 
 ExtraDisplay is a native macOS prototype that uses WebRTC to stream a Mac display to a Tesla browser over the Wi-Fi network created by Internet Sharing. It also forwards Tesla taps back to macOS as left-clicks.
 
+Use your Tesla car display as external monitor for your MacBook!
+
 ## What this build does
 
 - Native SwiftUI macOS app
